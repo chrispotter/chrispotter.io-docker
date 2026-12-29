@@ -1,0 +1,137 @@
+# The trading card stack: Postgres, a one-shot schema migration, the HTTP API
+# and the MCP server. The twin of apps/boardgames, whose comments explain the
+# choices the two share; the ones here are about what differs.
+#
+# Every name carries a `cards-` prefix. `include:` merges all the app files
+# into one project, so a second `db`, `api` or `internal` would collide with
+# the board games'.
+
+services:
+  # ------------------------------------------------------------------ data
+  cards-db:
+    image: postgres:16-alpine
+    container_name: cards-db
+    restart: unless-stopped
+    networks: [cards-internal]
+    # Smaller than the board games' 256m: this holds a few hundred rows, and
+    # the box has 1 GB for everything.
+    mem_limit: 160m
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${CARDS_DB_PASSWORD:?missing from .env}
+      POSTGRES_DB: cartoteca
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    command:
+      - postgres
+      - -c
+      - shared_buffers=32MB
+      - -c
+      - max_connections=30
+      - -c
+      - work_mem=2MB
+    volumes:
+      - cards-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d cartoteca"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # ------------------------------------------------------------- migration
+  # goose from the API image, so schema and code cannot drift. A failure stops
+  # the API and MCP server from starting against an old schema.
+  cards-migrate:
+    image: ghcr.io/chrispotter/card-tracker-api:${CARDS_API_TAG:-latest}
+    container_name: cards-migrate
+    entrypoint: ["/goose", "up"]
+    networks: [cards-internal]
+    mem_limit: 64m
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: postgres://postgres:${CARDS_DB_PASSWORD:?missing from .env}@cards-db:5432/cartoteca?sslmode=disable
+      GOOSE_MIGRATION_DIR: /migrations
+    depends_on:
+      cards-db:
+        condition: service_healthy
+    restart: "no"
+
+  # ------------------------------------------------------------------- api
+  # An empty collection is filled once, by hand:
+  #   docker compose exec cards-api /api seed /seed/binder.json
+  cards-api:
+    image: ghcr.io/chrispotter/card-tracker-api:${CARDS_API_TAG:-latest}
+    container_name: cards-api
+    restart: unless-stopped
+    networks: [edge, cards-internal]
+    mem_limit: 96m
+    environment:
+      DATABASE_URL: postgres://postgres:${CARDS_DB_PASSWORD:?missing from .env}@cards-db:5432/cartoteca?sslmode=disable
+      SERVER_PORT: "8080"
+      LOG_LEVEL: INFO
+
+      VIRTUAL_HOST: cards-api.chrispotter.io
+      VIRTUAL_PORT: 8080
+      LETSENCRYPT_HOST: cards-api.chrispotter.io
+      # Uncomment for the first issuance, then remove and recreate.
+      # LETSENCRYPT_TEST: "true"
+
+      # The UI's exact origin, never "*".
+      CORS_ALLOWED_ORIGINS: https://cards.chrispotter.io
+
+      OAUTH_ISSUER: https://auth.chrispotter.io
+      # Must equal the UI image's REACT_APP_API_URL, and the client id in
+      # auth/config.yaml, character for character.
+      API_RESOURCE_URL: https://cards-api.chrispotter.io/api
+
+      # Whoever can sign in may use the collection, so there is no address
+      # list like the board games'. Dex's `orgs` check is the gate: loosening
+      # it in auth/config.yaml opens the cards to whoever it lets in.
+      # Without a sign-in nothing is readable, unlike the board games.
+      # Needs a card-tracker-api image that knows this setting; an older one
+      # ignores it and refuses everybody.
+      API_ALLOW_ANY_SIGN_IN: "true"
+    depends_on:
+      cards-migrate:
+        condition: service_completed_successfully
+
+  # ------------------------------------------------------------------- mcp
+  cards-mcp:
+    image: ghcr.io/chrispotter/card-tracker-mcp:${CARDS_MCP_TAG:-latest}
+    container_name: cards-mcp
+    restart: unless-stopped
+    networks: [edge, cards-internal]
+    mem_limit: 96m
+    environment:
+      DATABASE_URL: postgres://postgres:${CARDS_DB_PASSWORD:?missing from .env}@cards-db:5432/cartoteca?sslmode=disable
+      SERVER_PORT: "8080"
+      LOG_LEVEL: INFO
+
+      VIRTUAL_HOST: cards-mcp.chrispotter.io
+      VIRTUAL_PORT: 8080
+      LETSENCRYPT_HOST: cards-mcp.chrispotter.io
+      # LETSENCRYPT_TEST: "true"
+
+      OAUTH_ISSUER: https://auth.chrispotter.io
+      MCP_RESOURCE_URL: https://cards-mcp.chrispotter.io/mcp
+      # Empty on purpose: a Dex token carries no `scope` claim to check.
+      MCP_SCOPES: ""
+      MCP_ADVERTISED_SCOPES: "openid,audience:server:client_id:https://cards-mcp.chrispotter.io/mcp"
+      # Dex derives a subject from the account and the connector, not from the
+      # client, so the value that opens the board games' MCP server is the
+      # same person here. The deploy workflow defaults this to it.
+      MCP_ALLOWED_SUBJECTS: ${CARDS_MCP_SUBJECTS:?missing from .env}
+    depends_on:
+      cards-migrate:
+        condition: service_completed_successfully
+
+volumes:
+  cards-db-data:
+
+networks:
+  edge:
+    external: true
+  # Private to this app: neither the proxy nor the board games can reach the
+  # cards' Postgres.
+  cards-internal:
+    driver: bridge

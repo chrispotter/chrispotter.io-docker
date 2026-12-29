@@ -16,8 +16,9 @@ https://claude.ai/code/artifact/8ba61ddf-091a-43b7-b70f-305d5da1baf9
   here. This repo only composes and routes.
 - **Memory is budgeted, not incidental.** Every container carries a
   `mem_limit` — splash 32m, ludoteca 32m, nginx-proxy 96m, acme-companion
-  64m, dex 192m, postgres 256m, api 96m, mcp 96m, migrate 64m. That is roughly
-  930 MB of caps on a 1 GB box, deliberately over-subscribed: they are caps, not
+  64m, dex 192m, postgres 256m, api 96m, mcp 96m, migrate 64m; then for the
+  cards, postgres 160m, api 96m, mcp 96m, migrate 64m, ui 32m. That is roughly
+  1.4 GB of caps on a 1 GB box, deliberately over-subscribed: they are caps, not
   reservations, and provision.sh lays down 2 GB of swap. New services are
   chosen to fit: it is why the identity provider is Dex (~30 MB resident) and
   not Keycloak (~700 MB+).
@@ -30,10 +31,15 @@ https://claude.ai/code/artifact/8ba61ddf-091a-43b7-b70f-305d5da1baf9
   images, board-game-ui one. Layout:
   `apps/boardgames/` (postgres, migrate, api, mcp — 2 GHCR images, deployed),
   `apps/ludoteca/` (the UI — 1 GHCR image, deployed), `auth/` (Dex, upstream
-  image, deployed).
+  image, deployed). The trading cards repeat the pattern: `apps/cards/` from
+  card-tracker-api and `apps/cartoteca/` from card-tracker-ui.
+- **Service, network and volume names must be unique across app files.**
+  `include:` merges them into one project. The board games hold the bare names
+  (`db`, `api`, `internal`), so everything newer carries a prefix.
 - **Hostnames, one per service**: `boardgames.chrispotter.io` (UI),
   `boardgames-api.chrispotter.io` (API), `auth.chrispotter.io` (Dex),
-  `boardgames-mcp.chrispotter.io` (MCP). All one label deep, so Cloudflare's
+  `boardgames-mcp.chrispotter.io` (MCP), and `cards.`, `cards-api.` and
+  `cards-mcp.chrispotter.io` for the trading cards. All one label deep, so Cloudflare's
   free Universal SSL covers them. All DNS-only, not proxied: the MCP transport
   streams and Cloudflare's proxy buffers responses and caps an origin response
   at 100s.
@@ -52,7 +58,8 @@ https://claude.ai/code/artifact/8ba61ddf-091a-43b7-b70f-305d5da1baf9
   later, with no per-client equivalent. That org exists only to be that gate:
   no repositories, one member, named for the identity service rather than for
   an app. Adding somebody to it grants them a login everywhere behind
-  `auth.chrispotter.io` — and renaming it breaks sign-in until `auth/config.yaml`
+  `auth.chrispotter.io`, and full read and write access to the trading cards,
+  whose API has no list of its own — and renaming it breaks sign-in until `auth/config.yaml`
   is changed too, because `GET /orgs/<old>/members` 404s where a browser would
   have been redirected.
 

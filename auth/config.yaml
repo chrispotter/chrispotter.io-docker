@@ -33,12 +33,13 @@ web:
   # a fetch and no origin policy applies to it. Only the two reads do, which
   # is why signing in got this far without it.
   #
-  # One origin, exactly, and never "*": the exchange is what turns a code
+  # Each browser app's origin, exactly, and never "*": the exchange is what turns a code
   # into a token, and that is not a response to hand to any page that asks.
   # The MCP clients are unaffected -- a CLI and a server-side exchange are
   # not browsers and send no Origin.
   allowedOrigins:
     - https://boardgames.chrispotter.io
+    - https://cards.chrispotter.io
 
 # One user, who is also the operator. An approval screen on every token
 # exchange is friction with no security value at this scale.
@@ -225,3 +226,33 @@ staticClients:
     public: true
     trustedPeers:
       - boardgames-ui
+
+  # --- Cartoteca, the trading cards ---
+  #
+  # The same four entries as the board games above, for the same reasons: a
+  # browser app, a CLI, and one entry each for the API and the MCP server so
+  # that a token can name them in its audience. Separate clients rather than
+  # reused ones, so that neither app can ask for a token to the other.
+  - id: cards-ui
+    name: Cartoteca
+    public: true
+    redirectURIs:
+      - https://cards.chrispotter.io/auth/callback
+
+  - id: https://cards-api.chrispotter.io/api
+    name: Cartoteca API
+    public: true
+    trustedPeers:
+      - cards-ui
+
+  - id: cards-mcp-cli
+    name: Cartoteca MCP (CLI)
+    public: true
+
+  # claude-ai is shared: it is Claude itself rather than one of our apps.
+  - id: https://cards-mcp.chrispotter.io/mcp
+    name: Cartoteca MCP server
+    public: true
+    trustedPeers:
+      - cards-mcp-cli
+      - claude-ai

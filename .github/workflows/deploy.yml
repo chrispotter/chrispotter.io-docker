@@ -113,6 +113,14 @@ jobs:
           # An allowlist rather than a credential, so a variable -- one you
           # cannot read is one you cannot edit.
           BG_MCP_SUBJECTS: ${{ vars.BG_MCP_SUBJECTS }}
+          # Built by card-tracker-api and card-tracker-ui.
+          CARDS_API_TAG: ${{ vars.CARDS_API_TAG || 'latest' }}
+          CARDS_MCP_TAG: ${{ vars.CARDS_MCP_TAG || 'latest' }}
+          CARDS_UI_TAG: ${{ vars.CARDS_UI_TAG || 'latest' }}
+          CARDS_DB_PASSWORD: ${{ secrets.CARDS_DB_PASSWORD }}
+          # The same person has the same Dex subject in both apps, so this
+          # only needs setting when the two lists should differ.
+          CARDS_MCP_SUBJECTS: ${{ vars.CARDS_MCP_SUBJECTS || vars.BG_MCP_SUBJECTS }}
         run: |
           # Checked before .env is written, not after: the exit below skips
           # the `rm -f .env` at the end of this step, so validating first is
@@ -121,12 +129,12 @@ jobs:
           # ${VAR:?}, caught here -- where the error names the one to set --
           # rather than as an opaque compose failure on the droplet after the
           # files have already been shipped.
-          for required in BG_DB_PASSWORD BG_WRITE_TOKEN BG_MCP_SUBJECTS DEX_CLAUDE_CLIENT_SECRET BGG_API_TOKEN; do
+          for required in BG_DB_PASSWORD BG_WRITE_TOKEN BG_MCP_SUBJECTS DEX_CLAUDE_CLIENT_SECRET BGG_API_TOKEN CARDS_DB_PASSWORD CARDS_MCP_SUBJECTS; do
             if [ -z "${!required}" ]; then
               echo "::error::${required} is empty. Set it in this repository's"\
                    "secrets (BG_DB_PASSWORD, BG_WRITE_TOKEN, BGG_API_TOKEN,"\
-                   "DEX_CLAUDE_CLIENT_SECRET) or variables (BG_MCP_SUBJECTS)"\
-                   "before deploying the board-game stack."
+                   "DEX_CLAUDE_CLIENT_SECRET, CARDS_DB_PASSWORD) or variables"\
+                   "(BG_MCP_SUBJECTS) before deploying."
               exit 1
             fi
           done
@@ -144,6 +152,11 @@ jobs:
             printf 'BG_DB_PASSWORD=%s\n' "${BG_DB_PASSWORD}"
             printf 'BG_WRITE_TOKEN=%s\n' "${BG_WRITE_TOKEN}"
             printf 'BG_MCP_SUBJECTS=%s\n' "${BG_MCP_SUBJECTS}"
+            printf 'CARDS_API_TAG=%s\n' "${CARDS_API_TAG}"
+            printf 'CARDS_MCP_TAG=%s\n' "${CARDS_MCP_TAG}"
+            printf 'CARDS_UI_TAG=%s\n' "${CARDS_UI_TAG}"
+            printf 'CARDS_DB_PASSWORD=%s\n' "${CARDS_DB_PASSWORD}"
+            printf 'CARDS_MCP_SUBJECTS=%s\n' "${CARDS_MCP_SUBJECTS}"
             # Hashed from the file this run is about to ship, so the value can
             # never describe a different config than the one that lands. See
             # auth/compose.yaml for why Dex needs this at all.
@@ -169,6 +182,9 @@ jobs:
         # on each of the three packages. Without it `docker compose pull` fails
         # with "denied" for those images only; splash, postgres and dex are
         # unaffected. The alternative is making the packages public.
+        #
+        # The same goes for card-tracker-{api,mcp,ui}. A denied pull stops the
+        # script before `up`, so one missing grant holds back every app.
         env:
           TAG: ${{ needs.build.outputs.tag }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
