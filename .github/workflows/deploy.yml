@@ -118,7 +118,6 @@ jobs:
           CARDS_MCP_TAG: ${{ vars.CARDS_MCP_TAG || 'latest' }}
           CARDS_UI_TAG: ${{ vars.CARDS_UI_TAG || 'latest' }}
           CARDS_DB_PASSWORD: ${{ secrets.CARDS_DB_PASSWORD }}
-          CARDS_ADMIN_EMAILS: ${{ vars.CARDS_ADMIN_EMAILS }}
           # The same person has the same Dex subject in both apps, so this
           # only needs setting when the two lists should differ.
           CARDS_MCP_SUBJECTS: ${{ vars.CARDS_MCP_SUBJECTS || vars.BG_MCP_SUBJECTS }}
@@ -130,12 +129,12 @@ jobs:
           # ${VAR:?}, caught here -- where the error names the one to set --
           # rather than as an opaque compose failure on the droplet after the
           # files have already been shipped.
-          for required in BG_DB_PASSWORD BG_WRITE_TOKEN BG_MCP_SUBJECTS DEX_CLAUDE_CLIENT_SECRET BGG_API_TOKEN CARDS_DB_PASSWORD CARDS_ADMIN_EMAILS CARDS_MCP_SUBJECTS; do
+          for required in BG_DB_PASSWORD BG_WRITE_TOKEN BG_MCP_SUBJECTS DEX_CLAUDE_CLIENT_SECRET BGG_API_TOKEN CARDS_DB_PASSWORD CARDS_MCP_SUBJECTS; do
             if [ -z "${!required}" ]; then
               echo "::error::${required} is empty. Set it in this repository's"\
                    "secrets (BG_DB_PASSWORD, BG_WRITE_TOKEN, BGG_API_TOKEN,"\
                    "DEX_CLAUDE_CLIENT_SECRET, CARDS_DB_PASSWORD) or variables"\
-                   "(BG_MCP_SUBJECTS, CARDS_ADMIN_EMAILS) before deploying."
+                   "(BG_MCP_SUBJECTS) before deploying."
               exit 1
             fi
           done
@@ -157,7 +156,6 @@ jobs:
             printf 'CARDS_MCP_TAG=%s\n' "${CARDS_MCP_TAG}"
             printf 'CARDS_UI_TAG=%s\n' "${CARDS_UI_TAG}"
             printf 'CARDS_DB_PASSWORD=%s\n' "${CARDS_DB_PASSWORD}"
-            printf 'CARDS_ADMIN_EMAILS=%s\n' "${CARDS_ADMIN_EMAILS}"
             printf 'CARDS_MCP_SUBJECTS=%s\n' "${CARDS_MCP_SUBJECTS}"
             # Hashed from the file this run is about to ship, so the value can
             # never describe a different config than the one that lands. See

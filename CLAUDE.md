@@ -58,7 +58,8 @@ https://claude.ai/code/artifact/8ba61ddf-091a-43b7-b70f-305d5da1baf9
   later, with no per-client equivalent. That org exists only to be that gate:
   no repositories, one member, named for the identity service rather than for
   an app. Adding somebody to it grants them a login everywhere behind
-  `auth.chrispotter.io` — and renaming it breaks sign-in until `auth/config.yaml`
+  `auth.chrispotter.io`, and full read and write access to the trading cards,
+  whose API has no list of its own — and renaming it breaks sign-in until `auth/config.yaml`
   is changed too, because `GET /orgs/<old>/members` 404s where a browser would
   have been redirected.
 

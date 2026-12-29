@@ -84,11 +84,13 @@ services:
       # auth/config.yaml, character for character.
       API_RESOURCE_URL: https://cards-api.chrispotter.io/api
 
-      # Who may use the collection at all. Unlike the board games, reads are
-      # private here too -- cards carry locations and values -- so an address
-      # missing from this list sees nothing, not a read-only view.
-      # Setting API_PUBLIC_READS to "true" would open the reads.
-      API_ADMIN_EMAILS: ${CARDS_ADMIN_EMAILS:?missing from .env}
+      # Whoever can sign in may use the collection, so there is no address
+      # list like the board games'. Dex's `orgs` check is the gate: loosening
+      # it in auth/config.yaml opens the cards to whoever it lets in.
+      # Without a sign-in nothing is readable, unlike the board games.
+      # Needs a card-tracker-api image that knows this setting; an older one
+      # ignores it and refuses everybody.
+      API_ALLOW_ANY_SIGN_IN: "true"
     depends_on:
       cards-migrate:
         condition: service_completed_successfully
